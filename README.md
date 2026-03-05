@@ -141,6 +141,34 @@ npm --prefix frontend run dev
 - `npm run build`
 - `npm run start`
 
+## Deploy Backend To Vercel
+
+Backend is configured for Vercel Functions under [`backend/api`](backend/api) with cron config in [`backend/vercel.json`](backend/vercel.json).
+
+1. In Vercel, create a new project from this repo.
+2. Set **Root Directory** to `backend`.
+3. Configure these environment variables in Vercel:
+   - `NODE_ENV=production`
+   - `DATABASE_URL=<your_postgres_connection_string>`
+   - `FRONTEND_URL=<your_frontend_vercel_domain>`
+   - `SEATS_COUNT=60` (or your required seat count)
+4. Deploy.
+
+CLI alternative:
+
+```bash
+npx vercel link --cwd backend
+npx vercel --cwd backend --prod
+```
+
+Notes:
+- Vercel Cron schedule is set to `0 1 * * *` (UTC) and calls `GET /api/cron/due-status`.
+- Run migrations against your production database before serving traffic:
+
+```bash
+npm --prefix backend run migrate
+```
+
 ## Backend API Endpoints
 
 - `GET /api/students` (filters + pagination)
@@ -165,6 +193,8 @@ npm --prefix frontend run dev
 - `GET /api/notifications/latest`
 - `POST /api/notifications/run-now`
 - `POST /api/notifications/:id/read`
+
+- `GET /api/cron/due-status` (used by Vercel Cron; public endpoint)
 
 ## Response Shapes
 
@@ -192,8 +222,12 @@ Error:
 
 ## Cron Behavior
 
-- Scheduled every day at `1:00 AM` server time.
-- Also runs once at backend startup to warm the first notification snapshot.
+- Local/self-hosted mode (`npm --prefix backend run dev` or `npm --prefix backend run start`):
+  - Scheduled every day at `1:00 AM` server time via `node-cron`.
+  - Also runs once at backend startup to warm the first notification snapshot.
+- Vercel mode:
+  - Scheduled by Vercel Cron from `backend/vercel.json` using `GET /api/cron/due-status`.
+  - Cron schedules are interpreted in UTC.
 - Logs each run with pino.
 - You can test it immediately with `POST /api/notifications/run-now` from the Alerts page button.
 - Notifications older than 30 days are deleted in each cron run.

@@ -3,12 +3,11 @@ import { app } from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { startDueStatusCron, runDueStatusCron } from './cron/dueStatusCron';
-import { sequelize } from './db/sequelize';
+import { ensureDatabaseConnection } from './db/init';
 
 const bootstrap = async (): Promise<void> => {
   try {
-    await sequelize.authenticate();
-    logger.info('Database connection established');
+    await ensureDatabaseConnection();
 
     app.listen(env.PORT, () => {
       logger.info(`Backend running at http://localhost:${env.PORT}`);

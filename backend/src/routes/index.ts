@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import cronRoutes from './cron.routes';
 import notificationsRoutes from './notifications.routes';
 import paymentsRoutes from './payments.routes';
 import reportsRoutes from './reports.routes';
@@ -16,5 +17,6 @@ router.use('/seats', seatsRoutes);
 router.use('/payments', paymentsRoutes);
 router.use('/reports', reportsRoutes);
 router.use('/notifications', notificationsRoutes);
+router.use('/cron', cronRoutes);
 
 export default router;
