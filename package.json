@@ -1,0 +1,20 @@
+{
+  "name": "library-seat-fees-monorepo",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "start": "echo 'Start backend and frontend separately: npm run dev:backend and npm run dev:frontend'",
+    "test:backend": "node scripts/smoke-test.mjs --scope=backend",
+    "test:frontend": "node scripts/smoke-test.mjs --scope=frontend",
+    "test:smoke": "node scripts/smoke-test.mjs --scope=all"
+  },
+  "devDependencies": {
+    "@esbuild/darwin-arm64": "^0.27.3"
+  }
+}
