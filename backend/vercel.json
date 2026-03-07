@@ -3,7 +3,8 @@
   "installCommand": "npm install --include=dev",
   "functions": {
     "api/**/*.ts": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "node_modules/**/*"
     }
   }
 }
