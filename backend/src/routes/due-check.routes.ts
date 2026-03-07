@@ -1,9 +1,9 @@
 import { Router } from 'express';
-import { CronController } from '../controllers/cron.controller';
+import { DueCheckController } from '../controllers/dueCheck.controller';
 import { asyncHandler } from '../utils/asyncHandler';
 
 const router = Router();
 
-router.get('/due-status', asyncHandler(CronController.runDueStatus));
+router.post('/run-now', asyncHandler(DueCheckController.runNow));
 
 export default router;

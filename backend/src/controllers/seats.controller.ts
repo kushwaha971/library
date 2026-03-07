@@ -8,14 +8,18 @@ export class SeatsController {
     sendSuccess(res, seats);
   }
 
+  static async availability(req: Request, res: Response): Promise<void> {
+    const seats = await SeatsService.getSeatAvailability(req.query as { shift?: 'fulltime' | 'morning' | 'noon'; search?: string });
+    sendSuccess(res, seats);
+  }
+
   static async create(req: Request, res: Response): Promise<void> {
     const seat = await SeatsService.createSeat(req.body.seatNumber);
     sendSuccess(
       res,
       {
         id: seat.id,
-        seatNumber: seat.seatNumber,
-        status: seat.status
+        seatNumber: seat.seatNumber
       },
       201
     );
@@ -26,8 +30,7 @@ export class SeatsController {
     const seat = await SeatsService.updateSeat(seatId, req.body.seatNumber);
     sendSuccess(res, {
       id: seat.id,
-      seatNumber: seat.seatNumber,
-      status: seat.status
+      seatNumber: seat.seatNumber
     });
   }
 
@@ -37,15 +40,26 @@ export class SeatsController {
     sendSuccess(res, { seatId, assigned: true });
   }
 
+  static async book(req: Request, res: Response): Promise<void> {
+    await SeatsService.assignSeat(req.body.seatId, req.body.studentId);
+    sendSuccess(res, { seatId: req.body.seatId, studentId: req.body.studentId, booked: true }, 201);
+  }
+
   static async move(req: Request, res: Response): Promise<void> {
     const seatId = Number(req.params.id);
-    await SeatsService.moveSeat(seatId, req.body.targetSeatId);
+    await SeatsService.moveSeat(seatId, req.body.targetSeatId, req.body.studentId);
     sendSuccess(res, { sourceSeatId: seatId, targetSeatId: req.body.targetSeatId, moved: true });
   }
 
   static async vacate(req: Request, res: Response): Promise<void> {
     const seatId = Number(req.params.id);
-    await SeatsService.vacateSeat(seatId);
-    sendSuccess(res, { seatId, vacated: true });
+    await SeatsService.vacateSeat(seatId, req.body.studentId);
+    sendSuccess(res, { seatId, studentId: req.body.studentId ?? null, vacated: true });
+  }
+
+  static async cancelBooking(req: Request, res: Response): Promise<void> {
+    const studentId = Number(req.params.id);
+    await SeatsService.cancelBooking(studentId);
+    sendSuccess(res, { studentId, cancelled: true });
   }
 }

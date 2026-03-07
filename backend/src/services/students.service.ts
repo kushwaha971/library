@@ -1,19 +1,18 @@
-import { Op } from 'sequelize';
 import { DUE_STATUSES, TIMINGS } from '../constants/enums';
 import { sequelize } from '../db/sequelize';
-import { Payment } from '../models/Payment';
 import { Seat } from '../models/Seat';
 import { Student } from '../models/Student';
 import { PaymentsRepository } from '../repositories/payments.repository';
 import { SeatsRepository } from '../repositories/seats.repository';
 import { StudentFilters, StudentsRepository } from '../repositories/students.repository';
-import { badRequest, conflict, notFound } from '../utils/errors';
+import { conflict, notFound } from '../utils/errors';
 import { computeDueState, toIsoDate } from '../utils/date';
+import { getSeatAvailability, getSeatConflictReason } from '../utils/seatAllocation';
 
 export interface CreateStudentInput {
   name: string;
   phone?: string | null;
-  timing: 'fulltime' | 'morning' | 'noon' | 'night';
+  timing: 'fulltime' | 'morning' | 'noon';
   seatId?: number;
   feesTotal: number;
   paidAmount: number;
@@ -25,16 +24,48 @@ export interface CreateStudentInput {
 export interface UpdateStudentInput {
   name?: string;
   phone?: string | null;
-  timing?: 'fulltime' | 'morning' | 'noon' | 'night';
+  timing?: 'fulltime' | 'morning' | 'noon';
   feesTotal?: number;
   feesFromDate?: string;
   feesToDate?: string;
   dueDate?: string;
 }
 
+const DUE_STATUS_LABELS: Record<'green' | 'warn' | 'red', string> = {
+  green: 'Active',
+  warn: 'Due Soon',
+  red: 'Action Needed'
+};
+
+const mapSeatSummary = (seat?: Seat | null) => {
+  if (!seat) {
+    return null;
+  }
+
+  const { status } = getSeatAvailability(seat.occupants ?? []);
+
+  return {
+    id: seat.id,
+    seatNumber: seat.seatNumber,
+    status
+  };
+};
+
 export class StudentsService {
   static async createStudent(input: CreateStudentInput): Promise<Student> {
     return sequelize.transaction(async (transaction) => {
+      if (input.seatId) {
+        const seat = await SeatsRepository.findByIdWithOccupants(input.seatId, transaction, true);
+        if (!seat) {
+          throw notFound('Seat not found');
+        }
+
+        const reason = getSeatConflictReason(seat.occupants ?? [], input.timing);
+        if (reason) {
+          throw conflict(reason);
+        }
+      }
+
       const dueDate = input.dueDate ?? input.feesToDate;
       const dueState = computeDueState(dueDate);
       const remainingAmount = Math.max(input.feesTotal - input.paidAmount, 0);
@@ -44,6 +75,7 @@ export class StudentsService {
           name: input.name,
           phone: input.phone ?? null,
           timing: input.timing,
+          seatId: input.seatId ?? null,
           feesTotal: input.feesTotal,
           feesFromDate: input.feesFromDate,
           feesToDate: input.feesToDate,
@@ -54,25 +86,6 @@ export class StudentsService {
         },
         transaction
       );
-
-      if (input.seatId) {
-        const seat = await SeatsRepository.findById(input.seatId, transaction, true);
-        if (!seat) {
-          throw notFound('Seat not found');
-        }
-
-        if (seat.status === 'occupied') {
-          throw conflict('Seat is already occupied');
-        }
-
-        await seat.update(
-          {
-            status: 'occupied',
-            currentStudentId: student.id
-          },
-          { transaction }
-        );
-      }
 
       if (input.paidAmount > 0) {
         await PaymentsRepository.createPayment(
@@ -96,6 +109,20 @@ export class StudentsService {
         throw notFound('Student not found');
       }
 
+      const nextTiming = input.timing ?? student.timing;
+
+      if (student.seatId) {
+        const seat = await SeatsRepository.findByIdWithOccupants(student.seatId, transaction, true);
+        if (!seat) {
+          throw notFound('Assigned seat not found');
+        }
+
+        const reason = getSeatConflictReason(seat.occupants ?? [], nextTiming, student.id);
+        if (reason) {
+          throw conflict(reason);
+        }
+      }
+
       const nextDueDate = input.dueDate ?? input.feesToDate ?? student.dueDate;
       const dueState = computeDueState(nextDueDate);
 
@@ -107,6 +134,7 @@ export class StudentsService {
         id,
         {
           ...input,
+          timing: nextTiming,
           dueDate: nextDueDate,
           dueStatus: dueState.dueStatus,
           daysLeft: dueState.daysLeft,
@@ -132,40 +160,18 @@ export class StudentsService {
         throw notFound('Student not found');
       }
 
-      const occupiedSeat = await SeatsRepository.findByCurrentStudentId(id, transaction, true);
-      if (occupiedSeat) {
-        await occupiedSeat.update(
-          {
-            status: 'available',
-            currentStudentId: null
-          },
-          { transaction }
-        );
-      }
-
       await StudentsRepository.deleteStudent(id, transaction);
     });
   }
 
   static async getStudentById(id: number): Promise<any> {
-    const student = await Student.findByPk(id, {
-      include: [
-        {
-          model: Seat,
-          as: 'seat'
-        },
-        {
-          model: Payment,
-          as: 'payments'
-        }
-      ]
-    });
+    const student = await StudentsRepository.findByIdWithDetails(id);
 
     if (!student) {
       throw notFound('Student not found');
     }
 
-    const payments = [...(student.payments ?? [])].sort((a, b) => (a.paidAt < b.paidAt ? 1 : -1));
+    const payments = [...(student.payments ?? [])].sort((left, right) => (left.paidAt < right.paidAt ? 1 : -1));
 
     return {
       id: student.id,
@@ -179,14 +185,8 @@ export class StudentsService {
       remainingAmount: Number(student.remainingAmount),
       dueStatus: student.dueStatus,
       daysLeft: student.daysLeft,
-      statusLabel: this.statusLabel(student.daysLeft),
-      seat: student.seat
-        ? {
-            id: student.seat.id,
-            seatNumber: student.seat.seatNumber,
-            status: student.seat.status
-          }
-        : null,
+      statusLabel: this.statusLabel(student.dueStatus),
+      seat: mapSeatSummary(student.seat),
       payments: payments.map((payment) => ({
         id: payment.id,
         amount: Number(payment.amount),
@@ -213,14 +213,8 @@ export class StudentsService {
       feesTotal: Number(student.feesTotal),
       remainingAmount: Number(student.remainingAmount),
       isUnpaid: Number(student.remainingAmount) > 0,
-      seat: student.seat
-        ? {
-            id: student.seat.id,
-            seatNumber: student.seat.seatNumber,
-            status: student.seat.status
-          }
-        : null,
-      statusLabel: this.statusLabel(student.daysLeft)
+      seat: mapSeatSummary(student.seat),
+      statusLabel: this.statusLabel(student.dueStatus)
     }));
 
     return {
@@ -239,6 +233,7 @@ export class StudentsService {
       if (!value) {
         return undefined;
       }
+
       return value
         .split(',')
         .map((item) => item.trim())
@@ -271,15 +266,41 @@ export class StudentsService {
 
   static async recomputeDueStates(): Promise<{
     counts: { green: number; warn: number; red: number };
-    changedStudents: Array<{ studentId: number; name: string; oldStatus: string; newStatus: string; daysLeft: number }>;
+    changedStudents: Array<{
+      studentId: number;
+      name: string;
+      seatNumber: number | null;
+      dueDate: string;
+      oldStatus: string;
+      newStatus: string;
+      daysLeft: number;
+    }>;
+    dueStudents: Array<{
+      studentId: number;
+      name: string;
+      seatNumber: number | null;
+      dueDate: string;
+      dueStatus: string;
+      daysLeft: number;
+    }>;
   }> {
     return sequelize.transaction(async (transaction) => {
       const students = await StudentsRepository.findAllForCron(transaction);
       const changedStudents: Array<{
         studentId: number;
         name: string;
+        seatNumber: number | null;
+        dueDate: string;
         oldStatus: string;
         newStatus: string;
+        daysLeft: number;
+      }> = [];
+      const dueStudents: Array<{
+        studentId: number;
+        name: string;
+        seatNumber: number | null;
+        dueDate: string;
+        dueStatus: string;
         daysLeft: number;
       }> = [];
 
@@ -297,8 +318,21 @@ export class StudentsService {
           changedStudents.push({
             studentId: student.id,
             name: student.name,
+            seatNumber: student.seat?.seatNumber ?? null,
+            dueDate: student.dueDate,
             oldStatus,
             newStatus: dueStatus,
+            daysLeft
+          });
+        }
+
+        if (dueStatus === 'warn' || dueStatus === 'red') {
+          dueStudents.push({
+            studentId: student.id,
+            name: student.name,
+            seatNumber: student.seat?.seatNumber ?? null,
+            dueDate: student.dueDate,
+            dueStatus,
             daysLeft
           });
         }
@@ -322,24 +356,19 @@ export class StudentsService {
 
       return {
         counts,
-        changedStudents
+        changedStudents,
+        dueStudents: dueStudents.sort((left, right) => {
+          if (left.dueDate !== right.dueDate) {
+            return left.dueDate.localeCompare(right.dueDate);
+          }
+
+          return left.name.localeCompare(right.name);
+        })
       };
     });
   }
 
-  static statusLabel(daysLeft: number): string {
-    if (daysLeft > 10) {
-      return 'Safe';
-    }
-
-    if (daysLeft >= 5) {
-      return 'Upcoming';
-    }
-
-    if (daysLeft >= 0) {
-      return 'Urgent';
-    }
-
-    return 'Overdue';
+  static statusLabel(status: 'green' | 'warn' | 'red'): string {
+    return DUE_STATUS_LABELS[status];
   }
 }

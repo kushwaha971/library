@@ -30,7 +30,14 @@ export class StudentsRepository {
       include: [
         {
           model: Seat,
-          as: 'seat'
+          as: 'seat',
+          include: [
+            {
+              model: Student,
+              as: 'occupants',
+              required: false
+            }
+          ]
         },
         {
           model: Payment,
@@ -82,8 +89,15 @@ export class StudentsRepository {
     const includeSeat = {
       model: Seat,
       as: 'seat',
+      include: [
+        {
+          model: Student,
+          as: 'occupants',
+          required: false
+        }
+      ],
       required: filters.seatStatus === 'occupied'
-    } as const;
+    };
 
     const options: FindAndCountOptions = {
       where,
@@ -117,7 +131,16 @@ export class StudentsRepository {
   }
 
   static async findAllForCron(transaction?: Transaction): Promise<Student[]> {
-    return Student.findAll({ transaction });
+    return Student.findAll({
+      include: [
+        {
+          model: Seat,
+          as: 'seat',
+          required: false
+        }
+      ],
+      transaction
+    });
   }
 
   static async sumPayments(studentId: number, transaction?: Transaction): Promise<number> {
@@ -132,7 +155,12 @@ export class StudentsRepository {
   static async countByTiming(): Promise<Array<{ timing: Timing; count: number }>> {
     const rows = await Student.findAll({
       attributes: ['timing', [fn('COUNT', col('id')), 'count']],
-      group: ['timing']
+      group: ['timing'],
+      where: {
+        timing: {
+          [Op.in]: ['fulltime', 'morning', 'noon']
+        }
+      }
     });
 
     return rows.map((row) => ({

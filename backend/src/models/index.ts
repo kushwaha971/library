@@ -1,5 +1,4 @@
 import { sequelize } from '../db/sequelize';
-import { Notification } from './Notification';
 import { Payment } from './Payment';
 import { Seat } from './Seat';
 import { Student } from './Student';
@@ -7,16 +6,15 @@ import { Student } from './Student';
 Student.initModel(sequelize);
 Seat.initModel(sequelize);
 Payment.initModel(sequelize);
-Notification.initModel(sequelize);
 
-Student.hasOne(Seat, {
-  foreignKey: 'currentStudentId',
-  as: 'seat'
+Seat.hasMany(Student, {
+  foreignKey: 'seatId',
+  as: 'occupants'
 });
 
-Seat.belongsTo(Student, {
-  foreignKey: 'currentStudentId',
-  as: 'currentStudent'
+Student.belongsTo(Seat, {
+  foreignKey: 'seatId',
+  as: 'seat'
 });
 
 Student.hasMany(Payment, {
@@ -29,4 +27,4 @@ Payment.belongsTo(Student, {
   as: 'student'
 });
 
-export { Student, Seat, Payment, Notification };
+export { Student, Seat, Payment };

@@ -14,6 +14,7 @@ const frontendBase = (process.env.FRONTEND_URL ?? 'http://localhost:3000').repla
 
 const results = [];
 let createdStudentId = null;
+let fullSeatId = null;
 
 const addResult = (name, ok, detail = '') => {
   results.push({ name, ok, detail });
@@ -72,16 +73,55 @@ const testBackend = async () => {
     return '200 OK';
   });
 
-  await test('BE cron run-now endpoint', async () => {
-    const { response, json } = await request(`${backendApi}/notifications/run-now`, { method: 'POST' });
+  await test('BE due-check run-now endpoint', async () => {
+    const { response, json } = await request(`${backendApi}/due-check/run-now`, { method: 'POST' });
     if (response.status !== 200) {
       fail(`Expected 200, got ${response.status}`);
     }
-    if (!json?.success || !json?.data?.payload?.counts) {
-      fail('Missing notification payload');
+    if (!json?.success || !json?.data?.counts || !Array.isArray(json?.data?.dueStudents)) {
+      fail('Missing due-check payload');
     }
-    const counts = json.data.payload.counts;
+    const counts = json.data.counts;
     return `counts g:${counts.green} w:${counts.warn} r:${counts.red}`;
+  });
+
+  await test('BE students list endpoint', async () => {
+    const { response, json } = await request(`${backendApi}/students?page=1&limit=100`);
+    if (response.status !== 200) {
+      fail(`Expected 200, got ${response.status}`);
+    }
+    if (!json?.success || !Array.isArray(json?.data)) {
+      fail('Student list payload malformed');
+    }
+    return `items ${json.data.length}`;
+  });
+
+  await test('BE seat availability endpoint', async () => {
+    const { response, json } = await request(`${backendApi}/seats/availability?shift=morning`);
+    if (response.status !== 200) {
+      fail(`Expected 200, got ${response.status}`);
+    }
+    if (!json?.success || !Array.isArray(json?.data)) {
+      fail('Seat availability payload malformed');
+    }
+    return `seats ${json.data.length}`;
+  });
+
+  await test('BE seats endpoint exposes full seats', async () => {
+    const { response, json } = await request(`${backendApi}/seats`);
+    if (response.status !== 200) {
+      fail(`Expected 200, got ${response.status}`);
+    }
+    if (!json?.success || !Array.isArray(json?.data)) {
+      fail('Seats payload malformed');
+    }
+
+    fullSeatId = json.data.find((seat) => seat.status === 'full')?.id ?? null;
+    if (!fullSeatId) {
+      fail('No fully booked seat found');
+    }
+
+    return `full seat ${fullSeatId}`;
   });
 
   await test('BE create student (morning timing)', async () => {
@@ -136,6 +176,29 @@ const testBackend = async () => {
     }
 
     return payload.name;
+  });
+
+  await test('BE booking conflict returns 409', async () => {
+    if (!createdStudentId) {
+      fail('No student id from create test');
+    }
+    if (!fullSeatId) {
+      fail('No fully booked seat available for conflict test');
+    }
+
+    const { response } = await request(`${backendApi}/book-seat`, {
+      method: 'POST',
+      body: JSON.stringify({
+        seatId: fullSeatId,
+        studentId: createdStudentId
+      })
+    });
+
+    if (response.status !== 409) {
+      fail(`Expected 409, got ${response.status}`);
+    }
+
+    return '409 OK';
   });
 
   await test('BE delete student', async () => {

@@ -1,8 +1,8 @@
 import {
+  BelongsToGetAssociationMixin,
   CreationOptional,
   DataTypes,
   HasManyGetAssociationsMixin,
-  HasOneGetAssociationMixin,
   InferAttributes,
   InferCreationAttributes,
   Model,
@@ -18,6 +18,7 @@ export class Student extends Model<InferAttributes<Student>, InferCreationAttrib
   declare name: string;
   declare phone: string | null;
   declare timing: Timing;
+  declare seatId: number | null;
   declare feesTotal: number;
   declare feesFromDate: string;
   declare feesToDate: string;
@@ -31,7 +32,7 @@ export class Student extends Model<InferAttributes<Student>, InferCreationAttrib
   declare seat?: NonAttribute<Seat | null>;
   declare payments?: NonAttribute<Payment[]>;
 
-  declare getSeat: HasOneGetAssociationMixin<Seat>;
+  declare getSeat: BelongsToGetAssociationMixin<Seat>;
   declare getPayments: HasManyGetAssociationsMixin<Payment>;
 
   static initModel(sequelize: Sequelize): typeof Student {
@@ -51,8 +52,13 @@ export class Student extends Model<InferAttributes<Student>, InferCreationAttrib
           allowNull: true
         },
         timing: {
-          type: DataTypes.ENUM('fulltime', 'morning', 'noon', 'night'),
+          type: DataTypes.ENUM('fulltime', 'morning', 'noon'),
           allowNull: false
+        },
+        seatId: {
+          type: DataTypes.INTEGER,
+          allowNull: true,
+          field: 'seat_id'
         },
         feesTotal: {
           type: DataTypes.DECIMAL(10, 2),

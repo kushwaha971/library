@@ -4,33 +4,62 @@ import { Student } from '../models/Student';
 import { SeatsRepository } from '../repositories/seats.repository';
 import { StudentsRepository } from '../repositories/students.repository';
 import { conflict, notFound } from '../utils/errors';
+import { getSeatAvailability, getSeatConflictReason, sortSeatOccupants } from '../utils/seatAllocation';
+
+type SeatFilters = {
+  shift?: 'fulltime' | 'morning' | 'noon';
+  search?: string;
+};
+
+const mapSeat = (seat: Seat) => {
+  const occupants = sortSeatOccupants(
+    (seat.occupants ?? []).map((occupant) => ({
+      id: occupant.id,
+      name: occupant.name,
+      timing: occupant.timing,
+      dueStatus: occupant.dueStatus,
+      daysLeft: occupant.daysLeft
+    }))
+  );
+
+  const { status, availability } = getSeatAvailability(occupants);
+
+  return {
+    id: seat.id,
+    seatNumber: seat.seatNumber,
+    status,
+    availability,
+    occupants
+  };
+};
+
+const matchesSeatFilters = (
+  seat: ReturnType<typeof mapSeat>,
+  filters?: SeatFilters
+): boolean => {
+  if (filters?.shift && !seat.availability[filters.shift]) {
+    return false;
+  }
+
+  if (!filters?.search) {
+    return true;
+  }
+
+  const search = filters.search.toLowerCase();
+  return (
+    String(seat.seatNumber).includes(search) ||
+    seat.occupants.some((occupant) => occupant.name.toLowerCase().includes(search))
+  );
+};
 
 export class SeatsService {
-  static async listSeats(): Promise<any[]> {
-    const seats = await Seat.findAll({
-      include: [
-        {
-          model: Student,
-          as: 'currentStudent'
-        }
-      ],
-      order: [['seatNumber', 'ASC']]
-    });
+  static async listSeats(filters?: SeatFilters): Promise<any[]> {
+    const seats = await SeatsRepository.listAll();
+    return seats.map(mapSeat).filter((seat) => matchesSeatFilters(seat, filters));
+  }
 
-    return seats.map((seat) => ({
-      id: seat.id,
-      seatNumber: seat.seatNumber,
-      status: seat.status,
-      currentStudent: seat.currentStudent
-        ? {
-            id: seat.currentStudent.id,
-            name: seat.currentStudent.name,
-            timing: seat.currentStudent.timing,
-            dueStatus: seat.currentStudent.dueStatus,
-            daysLeft: seat.currentStudent.daysLeft
-          }
-        : null
-    }));
+  static async getSeatAvailability(filters: SeatFilters): Promise<any[]> {
+    return this.listSeats(filters);
   }
 
   static async createSeat(seatNumber: number): Promise<Seat> {
@@ -40,9 +69,7 @@ export class SeatsService {
     }
 
     return SeatsRepository.createSeat({
-      seatNumber,
-      status: 'available',
-      currentStudentId: null
+      seatNumber
     });
   }
 
@@ -63,13 +90,9 @@ export class SeatsService {
 
   static async assignSeat(seatId: number, studentId: number): Promise<void> {
     await sequelize.transaction(async (transaction) => {
-      const seat = await SeatsRepository.findById(seatId, transaction, true);
+      const seat = await SeatsRepository.findByIdWithOccupants(seatId, transaction, true);
       if (!seat) {
         throw notFound('Seat not found');
-      }
-
-      if (seat.status === 'occupied') {
-        throw conflict('Seat is already occupied');
       }
 
       const student = await StudentsRepository.findById(studentId, transaction);
@@ -77,83 +100,111 @@ export class SeatsService {
         throw notFound('Student not found');
       }
 
-      const studentSeat = await SeatsRepository.findByCurrentStudentId(studentId, transaction, true);
-      if (studentSeat) {
+      if (student.seatId) {
         throw conflict('Student already has an active seat. Use move seat endpoint instead.');
       }
 
-      await seat.update(
-        {
-          status: 'occupied',
-          currentStudentId: studentId
-        },
-        { transaction }
-      );
+      const reason = getSeatConflictReason(seat.occupants ?? [], student.timing);
+      if (reason) {
+        throw conflict(reason);
+      }
+
+      await student.update({ seatId: seatId }, { transaction });
     });
   }
 
-  static async moveSeat(sourceSeatId: number, targetSeatId: number): Promise<void> {
+  static async moveSeat(sourceSeatId: number, targetSeatId: number, studentId?: number): Promise<void> {
     if (sourceSeatId === targetSeatId) {
       throw conflict('Source and target seats cannot be the same');
     }
 
     await sequelize.transaction(async (transaction) => {
-      const sourceSeat = await SeatsRepository.findById(sourceSeatId, transaction, true);
+      const sortedSeatIds = [sourceSeatId, targetSeatId].sort((left, right) => left - right);
+      const firstId = sortedSeatIds[0]!;
+      const secondId = sortedSeatIds[1]!;
+      const firstSeat = await SeatsRepository.findByIdWithOccupants(firstId, transaction, true);
+      const secondSeat = await SeatsRepository.findByIdWithOccupants(secondId, transaction, true);
+
+      const sourceSeat = sourceSeatId === firstId ? firstSeat : secondSeat;
+      const targetSeat = targetSeatId === firstId ? firstSeat : secondSeat;
+
       if (!sourceSeat) {
         throw notFound('Source seat not found');
       }
 
-      if (!sourceSeat.currentStudentId || sourceSeat.status !== 'occupied') {
-        throw conflict('Source seat is not occupied');
-      }
-
-      const targetSeat = await SeatsRepository.findById(targetSeatId, transaction, true);
       if (!targetSeat) {
         throw notFound('Target seat not found');
       }
 
-      if (targetSeat.status === 'occupied') {
-        throw conflict('Target seat is already occupied');
+      const sourceOccupants = sourceSeat.occupants ?? [];
+      if (sourceOccupants.length === 0) {
+        throw conflict('Source seat has no active bookings');
       }
 
-      const studentId = sourceSeat.currentStudentId;
+      const movingStudent =
+        typeof studentId === 'number'
+          ? sourceOccupants.find((occupant) => occupant.id === studentId)
+          : sourceOccupants.length === 1
+            ? sourceOccupants[0]
+            : null;
 
-      await sourceSeat.update(
-        {
-          status: 'available',
-          currentStudentId: null
-        },
-        { transaction }
-      );
+      if (!movingStudent) {
+        throw conflict('Seat has multiple allocations. Specify which student should be moved.');
+      }
 
-      await targetSeat.update(
-        {
-          status: 'occupied',
-          currentStudentId: studentId
-        },
-        { transaction }
-      );
+      const reason = getSeatConflictReason(targetSeat.occupants ?? [], movingStudent.timing);
+      if (reason) {
+        throw conflict(reason);
+      }
+
+      await movingStudent.update({ seatId: targetSeat.id }, { transaction });
     });
   }
 
-  static async vacateSeat(seatId: number): Promise<void> {
+  static async vacateSeat(seatId: number, studentId?: number): Promise<void> {
     await sequelize.transaction(async (transaction) => {
-      const seat = await SeatsRepository.findById(seatId, transaction, true);
+      const seat = await SeatsRepository.findByIdWithOccupants(seatId, transaction, true);
       if (!seat) {
         throw notFound('Seat not found');
       }
 
-      if (seat.status === 'available') {
+      const occupants = seat.occupants ?? [];
+      if (occupants.length === 0) {
         return;
       }
 
-      await seat.update(
-        {
-          status: 'available',
-          currentStudentId: null
-        },
-        { transaction }
-      );
+      const studentToVacate =
+        typeof studentId === 'number'
+          ? occupants.find((occupant) => occupant.id === studentId)
+          : occupants.length === 1
+            ? occupants[0]
+            : null;
+
+      if (!studentToVacate) {
+        throw conflict('Seat has multiple allocations. Specify which student should be vacated.');
+      }
+
+      await studentToVacate.update({ seatId: null }, { transaction });
+    });
+  }
+
+  static async cancelBooking(studentId: number): Promise<void> {
+    await sequelize.transaction(async (transaction) => {
+      const student = await StudentsRepository.findById(studentId, transaction);
+      if (!student) {
+        throw notFound('Booking not found');
+      }
+
+      if (!student.seatId) {
+        return;
+      }
+
+      const seat = await SeatsRepository.findById(student.seatId, transaction, true);
+      if (!seat) {
+        throw notFound('Seat not found');
+      }
+
+      await student.update({ seatId: null }, { transaction });
     });
   }
 }
