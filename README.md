@@ -143,7 +143,7 @@ npm --prefix frontend run dev
 
 ## Deploy Backend To Vercel
 
-Backend is configured for Vercel Functions under [`backend/api`](backend/api) with cron config in [`backend/vercel.json`](backend/vercel.json).
+Backend is configured for Vercel Functions under [`backend/api`](backend/api) with project config in [`backend/vercel.json`](backend/vercel.json).
 
 1. In Vercel, create a new project from this repo.
 2. Set **Root Directory** to `backend`.
@@ -162,7 +162,7 @@ npx vercel --cwd backend --prod
 ```
 
 Notes:
-- Vercel Cron schedule is set to `0 1 * * *` (UTC) and calls `GET /api/cron/due-status`.
+- The backend now uses live due-check calculation via `POST /api/due-check/run-now`; no alert history or cron persistence is required for deployment.
 - Run migrations against your production database before serving traffic:
 
 ```bash
@@ -189,12 +189,7 @@ npm --prefix backend run migrate
 
 - `GET /api/reports/summary`
 
-- `GET /api/notifications`
-- `GET /api/notifications/latest`
-- `POST /api/notifications/run-now`
-- `POST /api/notifications/:id/read`
-
-- `GET /api/cron/due-status` (used by Vercel Cron; public endpoint)
+- `POST /api/due-check/run-now`
 
 ## Response Shapes
 
@@ -220,14 +215,8 @@ Error:
 }
 ```
 
-## Cron Behavior
+## Due Check Behavior
 
-- Local/self-hosted mode (`npm --prefix backend run dev` or `npm --prefix backend run start`):
-  - Scheduled every day at `1:00 AM` server time via `node-cron`.
-  - Also runs once at backend startup to warm the first notification snapshot.
-- Vercel mode:
-  - Scheduled by Vercel Cron from `backend/vercel.json` using `GET /api/cron/due-status`.
-  - Cron schedules are interpreted in UTC.
-- Logs each run with pino.
-- You can test it immediately with `POST /api/notifications/run-now` from the Alerts page button.
-- Notifications older than 30 days are deleted in each cron run.
+- The Alerts page triggers `POST /api/due-check/run-now` on demand.
+- The backend recalculates current due-state data and returns the live snapshot in the response.
+- No notification table, alert history, or cron persistence is required.
