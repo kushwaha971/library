@@ -15,7 +15,7 @@ const sendInternalError = (res: any): void => {
 export default async function handler(req: any, res: any): Promise<void> {
   try {
     await import('../src/models');
-    const [{ app }, { ensureDatabaseConnection }] = await Promise.all([
+    const [{ default: app }, { ensureDatabaseConnection }] = await Promise.all([
       import('../src/app'),
       import('../src/db/init')
     ]);
