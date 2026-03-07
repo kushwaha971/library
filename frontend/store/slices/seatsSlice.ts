@@ -36,11 +36,15 @@ export const assignSeat = createAsyncThunk<Seat[], { seatId: number; studentId: 
   }
 );
 
-export const moveSeat = createAsyncThunk<Seat[], { sourceSeatId: number; targetSeatId: number }, { rejectValue: string }>(
+export const moveSeat = createAsyncThunk<
+  Seat[],
+  { sourceSeatId: number; targetSeatId: number; studentId?: number },
+  { rejectValue: string }
+>(
   'seats/moveSeat',
-  async ({ sourceSeatId, targetSeatId }, thunkApi) => {
+  async ({ sourceSeatId, targetSeatId, studentId }, thunkApi) => {
     try {
-      await seatsApi.move(sourceSeatId, targetSeatId);
+      await seatsApi.move(sourceSeatId, targetSeatId, studentId);
       return await seatsApi.list();
     } catch (error) {
       return thunkApi.rejectWithValue(error instanceof Error ? error.message : 'Failed to move seat');
@@ -48,11 +52,11 @@ export const moveSeat = createAsyncThunk<Seat[], { sourceSeatId: number; targetS
   }
 );
 
-export const vacateSeat = createAsyncThunk<Seat[], number, { rejectValue: string }>(
+export const vacateSeat = createAsyncThunk<Seat[], { seatId: number; studentId?: number }, { rejectValue: string }>(
   'seats/vacateSeat',
-  async (seatId, thunkApi) => {
+  async ({ seatId, studentId }, thunkApi) => {
     try {
-      await seatsApi.vacate(seatId);
+      await seatsApi.vacate(seatId, studentId);
       return await seatsApi.list();
     } catch (error) {
       return thunkApi.rejectWithValue(error instanceof Error ? error.message : 'Failed to vacate seat');

@@ -24,7 +24,7 @@ export const FilterSheet = ({ open, onClose, filters, onChange, onApply, onReset
         <section className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Timing</p>
           <div className="flex flex-wrap gap-2">
-            {['fulltime', 'morning', 'noon', 'night'].map((timing) => (
+            {['fulltime', 'morning', 'noon'].map((timing) => (
               <Chip
                 key={timing}
                 active={filters.timing.includes(timing)}
@@ -99,7 +99,7 @@ export const FilterSheet = ({ open, onClose, filters, onChange, onApply, onReset
         <div className="grid grid-cols-2 gap-3 pt-2">
           <button
             type="button"
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-white text-sm font-semibold"
+            className="min-h-[44px] rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             onClick={onReset}
           >
             Reset

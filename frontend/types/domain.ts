@@ -1,6 +1,6 @@
-export type Timing = 'fulltime' | 'morning' | 'noon' | 'night';
+export type Timing = 'fulltime' | 'morning' | 'noon';
 export type DueStatus = 'green' | 'warn' | 'red';
-export type SeatStatus = 'available' | 'occupied';
+export type SeatStatus = 'available' | 'partial' | 'full';
 
 export interface Payment {
   id: number;
@@ -37,17 +37,24 @@ export interface StudentDetail extends Student {
   payments: Payment[];
 }
 
+export interface SeatOccupant {
+  id: number;
+  name: string;
+  timing: Timing;
+  dueStatus: DueStatus;
+  daysLeft: number;
+}
+
 export interface Seat {
   id: number;
   seatNumber: number;
   status: SeatStatus;
-  currentStudent: {
-    id: number;
-    name: string;
-    timing: Timing;
-    dueStatus: DueStatus;
-    daysLeft: number;
-  } | null;
+  availability: {
+    fulltime: boolean;
+    morning: boolean;
+    noon: boolean;
+  };
+  occupants: SeatOccupant[];
 }
 
 export interface ReportSummary {
@@ -56,17 +63,29 @@ export interface ReportSummary {
     totalSeats: number;
     occupiedSeats: number;
     availableSeats: number;
+    partialSeats: number;
+    fullSeats: number;
     totalCollected: number;
     totalPending: number;
   };
   breakdown: {
     timing: Array<{ timing: Timing; count: number }>;
     dueStatus: Array<{ dueStatus: DueStatus; count: number }>;
+    seatStatus: Array<{ status: SeatStatus; count: number }>;
   };
 }
 
-export interface NotificationPayload {
-  lastRunAt: string;
+export interface DueCheckStudent {
+  studentId: number;
+  name: string;
+  seatNumber: number | null;
+  dueDate: string;
+  dueStatus: string;
+  daysLeft: number;
+}
+
+export interface DueCheckSnapshot {
+  generatedAt: string;
   counts: {
     green: number;
     warn: number;
@@ -75,18 +94,13 @@ export interface NotificationPayload {
   changedStudents: Array<{
     studentId: number;
     name: string;
+    seatNumber: number | null;
+    dueDate: string;
     oldStatus: string;
     newStatus: string;
     daysLeft: number;
   }>;
-}
-
-export interface NotificationItem {
-  id: number;
-  payload: NotificationPayload;
-  isRead: boolean;
-  lastRunAt: string;
-  createdAt: string;
+  dueStudents: DueCheckStudent[];
 }
 
 export interface PaginationMeta {

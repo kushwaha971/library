@@ -3,12 +3,14 @@ import { useRouter } from 'next/router';
 import { AppShell } from '@/components/layout/AppShell';
 import { StudentCard } from '@/components/students/StudentCard';
 import { BottomSheet } from '@/components/common/BottomSheet';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { StudentForm } from '@/components/students/StudentForm';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
-import { createStudent, fetchStudents, setFilters } from '@/store/slices/studentsSlice';
+import { createStudent, deleteStudent, fetchStudents, setFilters } from '@/store/slices/studentsSlice';
 import { fetchSeats } from '@/store/slices/seatsSlice';
 import { addToast } from '@/store/slices/uiSlice';
 import { DUE_STATUS_LABELS, DUE_STATUS_ORDER } from '@/services/dueStatus';
+import { useApiErrorToast } from '@/hooks/useApiErrorToast';
 
 export default function StudentsPage() {
   const router = useRouter();
@@ -19,7 +21,11 @@ export default function StudentsPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const filterRef = useRef<HTMLDivElement | null>(null);
+
+  useApiErrorToast(error, 'Student request failed');
 
   useEffect(() => {
     dispatch(fetchSeats());
@@ -67,6 +73,31 @@ export default function StudentsPage() {
         })
       );
     }
+  };
+
+  const handleDelete = async () => {
+    if (!deletingId) {
+      return;
+    }
+
+    setDeleteLoading(true);
+    const result = await dispatch(deleteStudent(deletingId));
+    setDeleteLoading(false);
+
+    if (deleteStudent.fulfilled.match(result)) {
+      dispatch(addToast({ title: 'Student deleted', tone: 'success' }));
+      setDeletingId(null);
+      dispatch(fetchStudents({ page: 1 }));
+      return;
+    }
+
+    dispatch(
+      addToast({
+        title: 'Failed to delete student',
+        message: (result.payload as string) ?? 'Unknown error',
+        tone: 'error'
+      })
+    );
   };
 
   return (
@@ -153,18 +184,22 @@ export default function StudentsPage() {
       </div>
 
       {loading && items.length === 0 ? <p className="text-sm text-slate-500">Loading students...</p> : null}
-      {error ? <p className="mb-3 text-sm text-red-600">{error}</p> : null}
-
       <div className="space-y-3">
         {items.map((student) => (
-          <StudentCard key={student.id} student={student} onClick={() => router.push(`/students/${student.id}`)} />
+          <StudentCard
+            key={student.id}
+            student={student}
+            onClick={() => router.push(`/students/${student.id}`)}
+            onEdit={() => router.push(`/students/${student.id}`)}
+            onDelete={() => setDeletingId(student.id)}
+          />
         ))}
       </div>
 
       {pagination.page < pagination.totalPages ? (
         <button
           type="button"
-          className="mt-4 min-h-[46px] w-full rounded-xl border border-slate-300 bg-white text-sm font-semibold"
+          className="mt-4 min-h-[46px] w-full rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
           onClick={() => dispatch(fetchStudents({ page: pagination.page + 1, append: true }))}
           disabled={loading}
         >
@@ -175,6 +210,21 @@ export default function StudentsPage() {
       <BottomSheet open={createOpen} title="Onboard Student" onClose={() => setCreateOpen(false)}>
         <StudentForm seats={seats} onSubmit={handleCreate} submitting={creating} />
       </BottomSheet>
+
+      <ConfirmDialog
+        open={Boolean(deletingId)}
+        title="Delete Student"
+        description="Delete this student and remove the current seat allocation. This action cannot be undone."
+        confirmText="Delete"
+        tone="danger"
+        loading={deleteLoading}
+        onCancel={() => {
+          if (!deleteLoading) {
+            setDeletingId(null);
+          }
+        }}
+        onConfirm={handleDelete}
+      />
     </AppShell>
   );
 }

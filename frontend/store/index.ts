@@ -2,7 +2,6 @@ import { configureStore } from '@reduxjs/toolkit';
 import studentsReducer from './slices/studentsSlice';
 import seatsReducer from './slices/seatsSlice';
 import paymentsReducer from './slices/paymentsSlice';
-import notificationsReducer from './slices/notificationsSlice';
 import uiReducer from './slices/uiSlice';
 
 export const store = configureStore({
@@ -10,7 +9,6 @@ export const store = configureStore({
     students: studentsReducer,
     seats: seatsReducer,
     payments: paymentsReducer,
-    notifications: notificationsReducer,
     ui: uiReducer
   }
 });

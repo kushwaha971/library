@@ -6,6 +6,10 @@
   --bg-a: #ecf9f5;
   --bg-b: #fff6eb;
   --bg-c: #f7f8f5;
+  --app-surface: rgba(255, 255, 255, 0.88);
+  --app-border: rgba(255, 255, 255, 0.72);
+  --sheet-bg: #ffffff;
+  --muted-text: #64748b;
 }
 
 html,
@@ -20,6 +24,28 @@ body {
     radial-gradient(circle at 15% 10%, rgba(28, 159, 122, 0.12), transparent 35%),
     radial-gradient(circle at 85% 5%, rgba(240, 138, 36, 0.12), transparent 30%),
     linear-gradient(170deg, var(--bg-a), var(--bg-b) 48%, var(--bg-c));
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    background-image 180ms ease;
+}
+
+html.dark {
+  --bg-a: #08131c;
+  --bg-b: #0f1f2b;
+  --bg-c: #111927;
+  --app-surface: rgba(15, 23, 42, 0.82);
+  --app-border: rgba(71, 85, 105, 0.35);
+  --sheet-bg: #0f172a;
+  --muted-text: #94a3b8;
+}
+
+html.dark body {
+  color: #e2e8f0;
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(28, 159, 122, 0.16), transparent 35%),
+    radial-gradient(circle at 85% 5%, rgba(240, 138, 36, 0.14), transparent 30%),
+    linear-gradient(170deg, var(--bg-a), var(--bg-b) 48%, var(--bg-c));
 }
 
 * {
@@ -31,6 +57,19 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+  border-color: rgba(71, 85, 105, 0.55);
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #94a3b8;
 }
 
 @keyframes slideUp {

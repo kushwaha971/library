@@ -31,10 +31,10 @@ export const ToastContainer = () => {
       {toasts.map((toast) => {
         const toneClass =
           toast.tone === 'error'
-            ? 'border-red-200 bg-red-50 text-red-700'
+            ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-100'
             : toast.tone === 'warning'
-              ? 'border-accent-100 bg-accent-100 text-accent-700'
-              : 'border-brand-100 bg-brand-50 text-brand-700';
+              ? 'border-accent-100 bg-accent-100 text-accent-700 dark:border-accent-500/30 dark:bg-accent-500/15 dark:text-amber-100'
+              : 'border-brand-100 bg-brand-50 text-brand-700 dark:border-brand-500/30 dark:bg-brand-500/15 dark:text-brand-100';
 
         return (
           <div

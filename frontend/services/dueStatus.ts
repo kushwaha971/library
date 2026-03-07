@@ -3,9 +3,9 @@ import { DueStatus } from '@/types/domain';
 export const DUE_STATUS_ORDER: DueStatus[] = ['green', 'warn', 'red'];
 
 export const DUE_STATUS_LABELS: Record<DueStatus, string> = {
-  green: 'On Track',
+  green: 'Active',
   warn: 'Due Soon',
-  red: 'Urgent'
+  red: 'Action Needed'
 };
 
 export const dueStatusLabel = (status: string): string => {

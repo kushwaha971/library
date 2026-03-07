@@ -6,7 +6,7 @@ import { StudentDetail } from '@/types/domain';
 const schema = z.object({
   name: z.string().trim().min(2),
   phone: z.string().trim().optional(),
-  timing: z.enum(['fulltime', 'morning', 'noon', 'night']),
+  timing: z.enum(['fulltime', 'morning', 'noon']),
   feesTotal: z.number().positive(),
   feesFromDate: z.string().min(1),
   feesToDate: z.string().min(1),
@@ -97,7 +97,6 @@ export const StudentEditForm = ({ student, onSubmit, submitting }: StudentEditFo
           <option value="fulltime">Fulltime</option>
           <option value="morning">Morning</option>
           <option value="noon">Noon</option>
-          <option value="night">Night</option>
         </select>
       </div>
 

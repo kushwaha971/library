@@ -17,7 +17,7 @@ export interface StudentFilters {
 export interface CreateStudentPayload {
   name: string;
   phone?: string;
-  timing: 'fulltime' | 'morning' | 'noon' | 'night';
+  timing: 'fulltime' | 'morning' | 'noon';
   seatId?: number;
   feesTotal: number;
   paidAmount: number;

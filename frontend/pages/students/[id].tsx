@@ -8,11 +8,12 @@ import { PaymentList } from '@/components/payments/PaymentList';
 import { PaymentForm } from '@/components/payments/PaymentForm';
 import { StudentEditForm } from '@/components/students/StudentEditForm';
 import { useAppDispatch, useAppSelector } from '@/hooks/redux';
-import { deleteStudent, fetchStudentDetail, updateStudent } from '@/store/slices/studentsSlice';
+import { fetchStudentDetail, updateStudent } from '@/store/slices/studentsSlice';
 import { createPayment, fetchPaymentsByStudent } from '@/store/slices/paymentsSlice';
 import { addToast } from '@/store/slices/uiSlice';
 import { formatCurrency, formatDate } from '@/services/format';
 import { UpdateStudentPayload } from '@/services/students.api';
+import { useApiErrorToast } from '@/hooks/useApiErrorToast';
 
 const dueTone = (status: string): 'green' | 'warn' | 'red' => {
   if (status === 'green') return 'green';
@@ -28,11 +29,15 @@ export default function StudentDetailPage() {
   const { detail, detailLoading } = useAppSelector((state) => state.students);
   const paymentsByStudent = useAppSelector((state) => state.payments.byStudent[studentId] ?? []);
   const paymentCreating = useAppSelector((state) => state.payments.creating);
+  const studentError = useAppSelector((state) => state.students.error);
+  const paymentsError = useAppSelector((state) => state.payments.error);
 
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+
+  useApiErrorToast(studentError, 'Student request failed');
+  useApiErrorToast(paymentsError, 'Payment request failed');
 
   useEffect(() => {
     if (!studentId || Number.isNaN(studentId)) {
@@ -114,41 +119,12 @@ export default function StudentDetailPage() {
     );
   };
 
-  const handleDelete = async () => {
-    if (!studentId || Number.isNaN(studentId)) {
-      return;
-    }
-
-    const confirmed = window.confirm('Delete this student? This cannot be undone.');
-    if (!confirmed) {
-      return;
-    }
-
-    setDeleting(true);
-    const result = await dispatch(deleteStudent(studentId));
-    setDeleting(false);
-
-    if (deleteStudent.fulfilled.match(result)) {
-      dispatch(addToast({ title: 'Student deleted', tone: 'success' }));
-      router.push('/students');
-      return;
-    }
-
-    dispatch(
-      addToast({
-        title: 'Failed to delete student',
-        message: (result.payload as string) ?? 'Unknown error',
-        tone: 'error'
-      })
-    );
-  };
-
   if (!studentId || Number.isNaN(studentId)) {
     return null;
   }
 
   return (
-    <AppShell title={detail?.name ?? 'Student Detail'} action={action}>
+    <AppShell title={detail?.name ?? 'Student Detail'} action={action} onBack={() => router.back()}>
       {detailLoading && !detail ? <p className="text-sm text-slate-500">Loading student...</p> : null}
 
       {detail ? (
@@ -161,25 +137,17 @@ export default function StudentDetailPage() {
               </div>
               <Badge tone={dueTone(detail.dueStatus)}>{detail.statusLabel}</Badge>
             </div>
-            <p className="text-sm text-slate-600">Seat: {detail.seat ? `#${detail.seat.seatNumber}` : 'Not assigned'}</p>
+            <p className="text-sm text-slate-600 dark:text-slate-300">Seat: {detail.seat ? `${detail.seat.seatNumber}` : 'Not assigned'}</p>
             {detail.phone ? <p className="text-sm text-slate-600">Phone: {detail.phone}</p> : null}
           </Card>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2">
             <button
               type="button"
               className="min-h-[44px] rounded-xl border border-brand-200 bg-brand-50 text-sm font-semibold text-brand-700"
               onClick={() => setEditOpen(true)}
             >
               Edit Student
-            </button>
-            <button
-              type="button"
-              className="min-h-[44px] rounded-xl border border-red-200 bg-red-50 text-sm font-semibold text-red-700 disabled:opacity-60"
-              onClick={handleDelete}
-              disabled={deleting}
-            >
-              {deleting ? 'Deleting...' : 'Delete Student'}
             </button>
           </div>
 

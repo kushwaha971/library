@@ -6,7 +6,7 @@ import { todayIso } from '@/services/format';
 const schema = z.object({
   name: z.string().trim().min(2),
   phone: z.string().trim().optional(),
-  timing: z.enum(['fulltime', 'morning', 'noon', 'night']),
+  timing: z.enum(['fulltime', 'morning', 'noon']),
   seatId: z.number().optional(),
   feesTotal: z.number().positive(),
   paidAmount: z.number().min(0),
@@ -20,7 +20,7 @@ interface StudentFormProps {
   onSubmit: (payload: {
     name: string;
     phone?: string;
-    timing: 'fulltime' | 'morning' | 'noon' | 'night';
+    timing: 'fulltime' | 'morning' | 'noon';
     seatId?: number;
     feesTotal: number;
     paidAmount: number;
@@ -46,7 +46,10 @@ export const StudentForm = ({ seats, onSubmit, submitting }: StudentFormProps) =
     dueDate: ''
   });
 
-  const availableSeats = useMemo(() => seats.filter((seat) => seat.status === 'available'), [seats]);
+  const availableSeats = useMemo(
+    () => seats.filter((seat) => seat.availability[form.timing]),
+    [form.timing, seats]
+  );
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -104,7 +107,6 @@ export const StudentForm = ({ seats, onSubmit, submitting }: StudentFormProps) =
           <option value="fulltime">Fulltime</option>
           <option value="morning">Morning</option>
           <option value="noon">Noon</option>
-          <option value="night">Night</option>
         </select>
       </div>
 
@@ -118,7 +120,7 @@ export const StudentForm = ({ seats, onSubmit, submitting }: StudentFormProps) =
           <option value="">No seat</option>
           {availableSeats.map((seat) => (
             <option key={seat.id} value={seat.id}>
-              Seat #{seat.seatNumber}
+              Seat {seat.seatNumber} ({seat.status})
             </option>
           ))}
         </select>
