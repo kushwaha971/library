@@ -8,11 +8,21 @@ import { notFoundHandler } from './middlewares/notFound';
 import { requestLogger } from './middlewares/requestLogger';
 
 export const app = express();
+const allowedOrigins = env.FRONTEND_URL.split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 app.use(helmet());
 app.use(
   cors({
-    origin: env.FRONTEND_URL,
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new Error('Origin not allowed by CORS'));
+    },
     credentials: true
   })
 );

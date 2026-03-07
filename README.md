@@ -149,7 +149,7 @@ Backend is configured for Vercel Functions under [`backend/api`](backend/api) wi
 2. Set **Root Directory** to `backend`.
 3. Configure these environment variables in Vercel:
    - `DATABASE_URL=<your_postgres_connection_string>`
-   - `FRONTEND_URL=<your_frontend_vercel_domain>`
+   - `FRONTEND_URL=<your_frontend_vercel_domain>` or leave unset to allow all origins
    - `SEATS_COUNT=60` (or your required seat count)
 4. Deploy.
 
