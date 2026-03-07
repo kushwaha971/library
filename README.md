@@ -148,7 +148,6 @@ Backend is configured for Vercel Functions under [`backend/api`](backend/api) wi
 1. In Vercel, create a new project from this repo.
 2. Set **Root Directory** to `backend`.
 3. Configure these environment variables in Vercel:
-   - `NODE_ENV=production`
    - `DATABASE_URL=<your_postgres_connection_string>`
    - `FRONTEND_URL=<your_frontend_vercel_domain>`
    - `SEATS_COUNT=60` (or your required seat count)
@@ -162,6 +161,8 @@ npx vercel --cwd backend --prod
 ```
 
 Notes:
+- Do not manually set `NODE_ENV=production` in Vercel project environment variables. Vercel/npm may skip `devDependencies` during install, which breaks the TypeScript build.
+- [`backend/vercel.json`](/Users/akashkushwaha/Projects/library/backend/vercel.json) uses `npm install --include=dev` so build-time TypeScript dependencies are installed on Vercel.
 - The backend now uses live due-check calculation via `POST /api/due-check/run-now`; no alert history or cron persistence is required for deployment.
 - Run migrations against your production database before serving traffic:
 
